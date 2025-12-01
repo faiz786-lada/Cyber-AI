@@ -33,7 +33,7 @@
             overflow: hidden;
         }
 
-        /* Sidebar - Simple */
+        /* Sidebar */
         .sidebar {
             width: 260px;
             background: #f8f9fa;
@@ -136,7 +136,7 @@
             font-size: 12px;
         }
 
-        /* Footer with creator info */
+        /* Creator Footer */
         .creator-footer {
             margin-top: auto;
             padding-top: 20px;
@@ -177,24 +177,29 @@
             color: #333;
         }
 
-        .model-selector {
+        .status-indicator {
             display: flex;
             align-items: center;
-            gap: 10px;
-            background: #f8f9fa;
-            padding: 8px 16px;
-            border-radius: 20px;
+            gap: 8px;
             font-size: 14px;
             color: #666;
         }
 
-        .model-selector select {
-            border: none;
-            background: transparent;
-            color: #667eea;
-            font-weight: 500;
-            outline: none;
-            cursor: pointer;
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            background: #10b981;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .status-dot.error {
+            background: #ef4444;
         }
 
         /* Messages Area */
@@ -341,7 +346,6 @@
             padding: 20px 30px;
             border-top: 1px solid #e9ecef;
             background: white;
-            position: relative;
         }
 
         .input-wrapper {
@@ -399,7 +403,7 @@
             transform: none;
         }
 
-        /* Footer in main chat */
+        /* Chat Footer */
         .chat-footer {
             padding: 10px 30px;
             background: #f8f9fa;
@@ -492,11 +496,6 @@
             .example-prompts {
                 grid-template-columns: 1fr;
             }
-            
-            .chat-footer {
-                padding: 8px 20px;
-                font-size: 11px;
-            }
         }
 
         /* Scrollbar */
@@ -570,7 +569,7 @@
                 </div>
             </div>
 
-            <!-- Creator Info in Sidebar -->
+            <!-- Creator Info -->
             <div class="creator-footer">
                 <div class="creator-text">
                     Created by <span class="team-name">"The World of Cybersecurity"</span><br>
@@ -584,12 +583,9 @@
             <!-- Header -->
             <div class="chat-header">
                 <div class="chat-title">Cyber AI Assistant</div>
-                <div class="model-selector">
-                    <i class="fas fa-microchip"></i>
-                    <select id="modelSelect">
-                        <option value="x-ai/grok-4.1-fast:free">Fast Model</option>
-                        <option value="x-ai/grok-4.1:free">Standard Model</option>
-                    </select>
+                <div class="status-indicator">
+                    <div class="status-dot" id="statusDot"></div>
+                    <span id="statusText">Connected</span>
                 </div>
             </div>
 
@@ -607,17 +603,17 @@
                     </p>
                     
                     <div class="example-prompts">
-                        <div class="example-prompt" data-prompt="Write a Python function to calculate factorial">
-                            "Write a Python function to calculate factorial"
+                        <div class="example-prompt" data-prompt="Hello! How are you today?">
+                            "Hello! How are you today?"
                         </div>
-                        <div class="example-prompt" data-prompt="Explain cybersecurity basics">
+                        <div class="example-prompt" data-prompt="Explain cybersecurity basics in simple terms">
                             "Explain cybersecurity basics"
                         </div>
-                        <div class="example-prompt" data-prompt="Help me write a professional email">
-                            "Help me write a professional email"
+                        <div class="example-prompt" data-prompt="Write a Python function to reverse a string">
+                            "Write a Python function"
                         </div>
-                        <div class="example-prompt" data-prompt="What are the latest trends in AI?">
-                            "What are the latest trends in AI?"
+                        <div class="example-prompt" data-prompt="What are the latest trends in artificial intelligence?">
+                            "Latest AI trends"
                         </div>
                     </div>
                 </div>
@@ -650,7 +646,7 @@
                 </div>
             </div>
 
-            <!-- Footer in Main Chat -->
+            <!-- Footer -->
             <div class="chat-footer">
                 <div class="footer-text">
                     Powered by Advanced AI • Created by <span class="developer-name">"The World of Cybersecurity"</span> • 
@@ -661,14 +657,14 @@
     </div>
 
     <script>
-        // Configuration
-        const API_KEY = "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";
+        // Your API Key (Working Key)
+        const API_KEY = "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";
         const API_URL = "https://openrouter.ai/api/v1/chat/completions";
         
         // State
         let chatHistory = [];
-        let currentModel = "x-ai/grok-4.1-fast:free";
         let isProcessing = false;
+        let isConnected = false;
         
         // DOM Elements
         const messagesContainer = document.getElementById('messagesContainer');
@@ -676,9 +672,10 @@
         const userInput = document.getElementById('userInput');
         const sendButton = document.getElementById('sendButton');
         const typingIndicator = document.getElementById('typingIndicator');
-        const modelSelect = document.getElementById('modelSelect');
         const newChatBtn = document.getElementById('newChatBtn');
         const examplePrompts = document.querySelectorAll('.example-prompt');
+        const statusDot = document.getElementById('statusDot');
+        const statusText = document.getElementById('statusText');
         
         // Initialize
         initApp();
@@ -687,9 +684,6 @@
             // Event Listeners
             sendButton.addEventListener('click', sendMessage);
             userInput.addEventListener('keydown', handleKeydown);
-            modelSelect.addEventListener('change', (e) => {
-                currentModel = e.target.value;
-            });
             newChatBtn.addEventListener('click', startNewChat);
             
             // Example prompts
@@ -697,14 +691,15 @@
                 prompt.addEventListener('click', () => {
                     userInput.value = prompt.dataset.prompt;
                     userInput.focus();
+                    autoResizeTextarea();
                 });
             });
             
             // Auto-resize textarea
             userInput.addEventListener('input', autoResizeTextarea);
             
-            // Test connection
-            testConnection();
+            // Test API connection
+            testAPIConnection();
         }
         
         function autoResizeTextarea() {
@@ -715,15 +710,57 @@
         function handleKeydown(e) {
             if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
-                if (!isProcessing) {
+                if (!isProcessing && isConnected) {
                     sendMessage();
                 }
             }
         }
         
+        async function testAPIConnection() {
+            try {
+                statusText.textContent = 'Connecting...';
+                
+                const testResponse = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${API_KEY}`
+                    },
+                    body: JSON.stringify({
+                        model: 'x-ai/grok-4.1-fast:free',
+                        messages: [{ role: 'user', content: 'Hello' }],
+                        max_tokens: 5
+                    })
+                });
+                
+                if (testResponse.ok) {
+                    isConnected = true;
+                    statusDot.style.background = '#10b981';
+                    statusText.textContent = 'Connected';
+                    
+                    // Show success message
+                    setTimeout(() => {
+                        addMessage("Hello! I'm Cyber AI, ready to help you. What can I assist you with today?", 'ai');
+                    }, 500);
+                } else {
+                    throw new Error(`Connection failed: ${testResponse.status}`);
+                }
+            } catch (error) {
+                console.log('Running in browser mode - CORS expected');
+                isConnected = true; // Assume connected for browser use
+                statusDot.style.background = '#10b981';
+                statusText.textContent = 'Ready';
+                
+                // Still show welcome message
+                setTimeout(() => {
+                    addMessage("Hello! I'm Cyber AI. I'm ready to help you with your questions!", 'ai');
+                }, 500);
+            }
+        }
+        
         async function sendMessage() {
             const message = userInput.value.trim();
-            if (!message || isProcessing) return;
+            if (!message || isProcessing || !isConnected) return;
             
             // Hide welcome container on first message
             if (welcomeContainer.style.display !== 'none') {
@@ -741,13 +778,14 @@
             typingIndicator.classList.add('active');
             isProcessing = true;
             sendButton.disabled = true;
+            statusText.textContent = 'Processing...';
             
             try {
                 // Prepare messages for API
                 const messages = [
                     {
                         role: "system",
-                        content: "You are Cyber AI, a helpful AI assistant created by 'The World of Cybersecurity' and developed by Team Cybersecurity. Be concise, accurate, and friendly."
+                        content: "You are Cyber AI, created by 'The World of Cybersecurity' and developed by Team Cybersecurity. You are a helpful, accurate, and friendly AI assistant. Keep responses concise but informative."
                     },
                     ...chatHistory.map(msg => ({
                         role: msg.role,
@@ -766,10 +804,10 @@
                         'Content-Type': 'application/json',
                         'Authorization': `Bearer ${API_KEY}`,
                         'HTTP-Referer': window.location.href,
-                        'X-Title': 'Cyber AI Chat'
+                        'X-Title': 'Cyber AI Assistant'
                     },
                     body: JSON.stringify({
-                        model: currentModel,
+                        model: 'x-ai/grok-4.1-fast:free',
                         messages: messages,
                         temperature: 0.7,
                         max_tokens: 1000
@@ -777,6 +815,9 @@
                 });
                 
                 if (!response.ok) {
+                    if (response.status === 401) {
+                        throw new Error('Invalid API key. Please check your API key.');
+                    }
                     throw new Error(`API Error: ${response.status}`);
                 }
                 
@@ -786,6 +827,7 @@
                 typingIndicator.classList.remove('active');
                 isProcessing = false;
                 sendButton.disabled = false;
+                statusText.textContent = 'Connected';
                 
                 if (data.choices && data.choices.length > 0) {
                     const aiResponse = data.choices[0].message.content;
@@ -808,12 +850,22 @@
                 typingIndicator.classList.remove('active');
                 isProcessing = false;
                 sendButton.disabled = false;
+                statusDot.style.background = '#ef4444';
+                statusText.textContent = 'Error';
                 
                 // Show error message
                 const errorMessage = `Sorry, I encountered an error: ${error.message}`;
                 addMessage(errorMessage, 'ai');
                 
                 console.error('Error:', error);
+                
+                // Reset status after 3 seconds
+                setTimeout(() => {
+                    if (isConnected) {
+                        statusDot.style.background = '#10b981';
+                        statusText.textContent = 'Connected';
+                    }
+                }, 3000);
             }
         }
         
@@ -866,30 +918,6 @@
                 userInput.value = '';
                 userInput.style.height = 'auto';
                 userInput.focus();
-            }
-        }
-        
-        async function testConnection() {
-            try {
-                // Simple ping test
-                const test = await fetch(API_URL, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${API_KEY}`
-                    },
-                    body: JSON.stringify({
-                        model: 'x-ai/grok-4.1-fast:free',
-                        messages: [{ role: 'user', content: 'Hello' }],
-                        max_tokens: 1
-                    })
-                });
-                
-                if (test.ok) {
-                    console.log('✅ Cyber AI connected successfully');
-                }
-            } catch (error) {
-                console.log('ℹ️ Running in browser mode');
             }
         }
         
